@@ -25,9 +25,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RUSTFLAGS: -D warnings
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
+      # actions/checkout makes a SHA-1 repository, which cannot fetch this SHA-256 repository.
+      - name: Check out the tag
+        run: git clone --depth 1 --branch $env:TAG "https://github.com/$env:GITHUB_REPOSITORY.git" .
 
       - name: Install the Rust GNU toolchain
         run: |
