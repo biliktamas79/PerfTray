@@ -69,10 +69,25 @@ The math is in `src/cpu_usage.rs`, which has no Windows calls. The tests are in 
 On the **Details** tab, sort by CPU and find **System Idle Process**. 100 minus its value must agree
 with PerfTray within a few points at a steady load.
 
+The `% Processor Time` counter must also agree. It does not use Task Manager. With `-si 5`, each
+value covers 5 seconds, like the default smoothing window:
+
+```powershell
+typeperf "\Processor(_Total)\% Processor Time" -si 5 -sc 3
+```
+
 On Windows 11 build 26300, Task Manager's **Performance → CPU** page shows the sum of the CPU time of
-all processes instead. That value is lower, because the processors also do work that Windows charges
-to no process. On the author's laptop, the difference was 6–8 points at every load (64% against 72%
-with 8 of 16 logical processors busy).
+all processes instead. That value is lower when processes start and stop often. A process that ends
+between two samples is in no process sum, but its CPU time is in the processor times that PerfTray
+reads. Interrupt and DPC time is less than 1 point. On the author's laptop:
+
+- At a steady load, the difference was 6–8 points (64% against 72% with 8 of 16 logical processors busy).
+- With 6 loops of `cmd` processes of about 50 ms each, the sum of all processes was 35–39 points
+  below `% Processor Time`. Without that load, the difference was 4–5 points.
+
+Task Manager's CPU value can also freeze. On build 26300, its Performance page showed 46% with a flat
+line for at least 3 minutes, while `% Processor Time` went from 12% to 76%. Its speed, memory and
+disk values still changed. If the CPU graph is a flat line, compare with `typeperf` instead.
 
 ## Idle and sleep
 
