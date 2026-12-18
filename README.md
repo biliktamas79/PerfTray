@@ -103,6 +103,18 @@ The result is one file, `target\release\perftray.exe`, of about 350 KB. It needs
 Windows DLLs. `build.rs` embeds the app icon and the version, author and description in the exe.
 The GNU toolchain has no resource compiler, so `build.rs` writes the resource object itself.
 
+## Releases
+
+To release, push a tag such as `v1.1.0`. The **Release** workflow in `.github/workflows/release.yml`
+tests and builds the exe on GitHub, attests its build provenance, and attaches it to the release.
+
+The exe is not code-signed, so Windows SmartScreen can show a warning at the first start. To prove
+that a downloaded exe was built by this repo's workflow, use the GitHub CLI:
+
+```powershell
+gh attestation verify .\perftray.exe --repo biliktamas79/PerfTray
+```
+
 ## Project layout
 
 | File | Content |

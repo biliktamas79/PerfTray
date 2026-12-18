@@ -1,0 +1,56 @@
+name: Release
+
+# Builds perftray.exe on GitHub, attests where it came from, and attaches it to the release of the
+# tag. Runs for each pushed v* tag, or by hand for a tag that exists already.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build, for example v1.0.0"
+        required: true
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+  artifact-metadata: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install the Rust GNU toolchain
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+          rustup default stable-x86_64-pc-windows-gnu
+
+      - name: Test
+        run: cargo test
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Attest the build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: target/release/perftray.exe
+
+      - name: Attach the exe to the release
+        run: |
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG target/release/perftray.exe --clobber
+          } else {
+            gh release create $env:TAG target/release/perftray.exe --title "PerfTray $($env:TAG.TrimStart('v'))" --generate-notes
+          }
+          exit $LASTEXITCODE
