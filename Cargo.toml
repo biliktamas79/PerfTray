@@ -1,6 +1,6 @@
 [package]
 name = "perftray"
-version = "1.1.0"
+version = "1.1.1"
 authors = ["Tamás Bilik"]
 edition = "2024"
 description = "Windows tray meter that shows the time-based CPU usage of Task Manager's Details tab."

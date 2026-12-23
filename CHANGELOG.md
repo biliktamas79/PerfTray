@@ -4,6 +4,17 @@ Each released version, newest first. Each version has a tag (`v1.1.0`) and a
 [GitHub release](https://github.com/biliktamas79/PerfTray/releases) with the built exe. Before you
 push the tag of a new version, add its section here.
 
+## 1.1.1 — 2026-12-23
+
+[Release](https://github.com/biliktamas79/PerfTray/releases/tag/v1.1.1) ·
+[Changes](https://github.com/biliktamas79/PerfTray/compare/v1.1.0...v1.1.1)
+
+### Changed
+
+- The meter on the other screens fits a taskbar at the top, left or right of the screen. On a left
+  or right taskbar, it is in the middle across the bar, and `OverlayOffset` counts from the top end,
+  or for a negative value from the bottom end. The history popup opens next to the bar.
+
 ## 1.1.0 — 2026-12-23
 
 [Release](https://github.com/biliktamas79/PerfTray/releases/tag/v1.1.0) ·

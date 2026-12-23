@@ -4,7 +4,7 @@ A small Windows 11 tray meter for **time-based** CPU usage: the share of time in
 processors were not idle. It is written in Rust, with no crates and no admin rights, and it uses
 about 3 MB of private memory.
 
-Version 1.1.0 · Author: Tamás Bilik · License: [Apache 2.0](LICENSE) · [Release notes](CHANGELOG.md)
+Version 1.1.1 · Author: Tamás Bilik · License: [Apache 2.0](LICENSE) · [Release notes](CHANGELOG.md)
 
 ![The PerfTray history popup](docs/history-popup.png)
 
