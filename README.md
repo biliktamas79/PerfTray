@@ -169,11 +169,18 @@ The GNU toolchain has no resource compiler, so `build.rs` writes the resource ob
 To release:
 
 1. Set the new version in `Cargo.toml` and in the version line at the top of this README.
-2. Add a section for the version at the top of [CHANGELOG.md](CHANGELOG.md).
+2. Add a section for the version at the top of [CHANGELOG.md](CHANGELOG.md), with the heading
+   `## 1.2.0 — <date>`.
 3. Push a tag such as `v1.2.0`.
 
 The **Release** workflow in `.github/workflows/release.yml` tests and builds the exe on GitHub,
-attests its build provenance, and attaches it to the release.
+attests its build provenance, and attaches it to the release. It writes the release notes from the
+CHANGELOG.md section of the version, with `.github/release-notes.ps1`. When the section is missing,
+the workflow stops before the build. To see the notes before you push the tag:
+
+```powershell
+.\.github\release-notes.ps1 -Version 1.2.0
+```
 
 The exe is not code-signed, so Windows SmartScreen can show a warning at the first start. To prove
 that a downloaded exe was built by this repo's workflow, use the GitHub CLI:
