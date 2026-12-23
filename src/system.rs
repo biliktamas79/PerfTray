@@ -1,5 +1,5 @@
-//! Reads what PerfTray shows from Windows: processor times, memory, the taskbar theme and the
-//! tray icon size.
+//! Reads what PerfTray shows from Windows: processor times, memory, the taskbar theme and
+//! alignment, and the tray icon size.
 
 use core::mem::size_of;
 use core::ptr::{null, null_mut};
@@ -10,6 +10,7 @@ use crate::registry;
 use crate::win32::*;
 
 const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+const EXPLORER_ADVANCED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 const FALLBACK_ICON_SIZE: i32 = 16;
 const LONG_PATH_CHARS: usize = 32_768;
 
@@ -39,9 +40,19 @@ pub fn taskbar_uses_light_theme() -> bool {
     registry::read_dword(HKEY_CURRENT_USER, PERSONALIZE_KEY, "SystemUsesLightTheme") == Some(1)
 }
 
+/// True when the taskbar icons start at the left end, so that the Start button is there.
+/// A missing value means centered icons, the Windows 11 default.
+pub fn taskbar_left_aligned() -> bool {
+    registry::read_dword(HKEY_CURRENT_USER, EXPLORER_ADVANCED_KEY, "TaskbarAl") == Some(0)
+}
+
 /// The small icon size at the DPI of the taskbar, so that the shell does not scale the icon.
 pub fn tray_icon_size() -> i32 {
-    let size = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, taskbar_dpi()) };
+    small_icon_size(taskbar_dpi())
+}
+
+pub fn small_icon_size(dpi: u32) -> i32 {
+    let size = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, dpi) };
     if size > 0 { size } else { FALLBACK_ICON_SIZE }
 }
 

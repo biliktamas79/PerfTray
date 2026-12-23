@@ -12,6 +12,7 @@ use perftray::cpu_usage::{CpuLoad, CpuTimes, CpuUsage, compute};
 use crate::autostart::Autostart;
 use crate::history_popup::{self, HISTORY_SECONDS, HistoryPopup, HistoryView};
 use crate::meter_icon::{Frame, MeterCanvas};
+use crate::overlay::Overlays;
 use crate::power::{self, DisplayState, DisplayWatch};
 use crate::settings::{self, LONGEST_SMOOTHING_SECONDS, SMOOTHING_CHOICES};
 use crate::system;
@@ -35,6 +36,7 @@ const CMD_OPEN_TASK_MANAGER: usize = 1;
 const CMD_START_WITH_WINDOWS: usize = 2;
 const CMD_ABOUT: usize = 3;
 const CMD_EXIT: usize = 4;
+const CMD_SHOW_ON_ALL_SCREENS: usize = 5;
 /// The command of the smoothing choice of N seconds is this base plus N.
 const CMD_SMOOTHING_BASE: usize = 100;
 
@@ -88,6 +90,8 @@ struct App {
     previous_times: Option<CpuTimes>,
     history: VecDeque<CpuLoad>,
     popup: Option<HistoryPopup>,
+    /// The meters on the second taskbars, while "Show on all screens" is on.
+    overlays: Option<Overlays>,
     _display_watch: Option<DisplayWatch>,
 }
 
@@ -108,12 +112,14 @@ impl App {
             previous_times: None,
             history: VecDeque::with_capacity(HISTORY_SECONDS),
             popup: HistoryPopup::create(history_window_proc),
+            overlays: if settings::shows_on_all_screens() { create_overlays() } else { None },
             _display_watch: DisplayWatch::register(hwnd),
         };
         if let Some(times) = system::cpu_times() {
             app.restart_window(times);
         }
         app.show(APP_NAME.to_owned());
+        app.show_overlays();
         app
     }
 
@@ -131,6 +137,7 @@ impl App {
             self.memory_percent = memory_percent;
         }
         self.show(tooltip_text(self.cpu_load, self.memory_percent));
+        self.show_overlays();
         self.refresh_popup();
     }
 
@@ -151,8 +158,8 @@ impl App {
         }
     }
 
-    /// Opens the popup above the tray icon, or closes it when it is open.
-    fn toggle_history(&self) {
+    /// Opens the popup next to `anchor`, the tray icon or an overlay, or closes it when it is open.
+    fn toggle_history(&self, anchor: RECT, dpi: u32) {
         let Some(popup) = &self.popup else {
             return;
         };
@@ -163,8 +170,27 @@ impl App {
         if POPUP_CLOSED_AT.get().is_some_and(|closed_at| closed_at.elapsed() < CLICK_AFTER_CLOSE) {
             return;
         }
-        let anchor = self.tray.icon_rect().unwrap_or_else(cursor_rect);
-        popup.show_near(anchor, system::taskbar_dpi());
+        popup.show_near(anchor, dpi);
+    }
+
+    fn tray_anchor(&self) -> (RECT, u32) {
+        (self.tray.icon_rect().unwrap_or_else(cursor_rect), system::taskbar_dpi())
+    }
+
+    fn show_overlays(&mut self) {
+        if let Some(overlays) = &mut self.overlays {
+            overlays.show(self.cpu_load, self.light_taskbar, &self.shown_tooltip);
+        }
+    }
+
+    /// Turns the meters on the second taskbars on or off, and stores the choice.
+    fn toggle_overlays(&mut self) {
+        self.overlays = match self.overlays.take() {
+            Some(_) => None,
+            None => create_overlays(),
+        };
+        settings::save_shows_on_all_screens(self.overlays.is_some());
+        self.show_overlays();
     }
 
     fn hide_history(&self) {
@@ -213,6 +239,7 @@ impl App {
         self.cpu_load = self.cpu.set_window(window_samples(seconds));
         settings::save_smoothing_seconds(seconds);
         self.show(tooltip_text(self.cpu_load, self.memory_percent));
+        self.show_overlays();
         self.refresh_popup();
     }
 
@@ -277,7 +304,7 @@ pub extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, lpa
         WM_TIMER if wparam == TIMER_ID => {
             with_app(App::sample);
         }
-        TRAY_CALLBACK => on_tray_mouse(hwnd, lparam as u32 & 0xFFFF),
+        TRAY_CALLBACK => on_meter_mouse(lparam as u32 & 0xFFFF, |app| Some(app.tray_anchor())),
         WM_COMMAND => run_command(hwnd, wparam & 0xFFFF),
         WM_SETTINGCHANGE => THEME_CHANGED.set(true),
         WM_POWERBROADCAST => {
@@ -300,12 +327,19 @@ fn is_taskbar_created(message: u32) -> bool {
     taskbar_created != 0 && message == taskbar_created
 }
 
-fn on_tray_mouse(hwnd: HWND, mouse_message: u32) {
+/// The mouse on the tray icon or on an overlay. `anchor` gives the rectangle and the DPI that the
+/// history popup opens next to.
+fn on_meter_mouse(mouse_message: u32, anchor: impl Fn(&App) -> Option<(RECT, u32)>) {
+    let hwnd = MAIN_WINDOW.get();
     match mouse_message {
         WM_MOUSEMOVE => start_timer(hwnd),
         WM_LBUTTONUP => {
             if !IGNORE_NEXT_CLICK.take() {
-                with_app(|app| app.toggle_history());
+                with_app(|app| {
+                    if let Some((rect, dpi)) = anchor(app) {
+                        app.toggle_history(rect, dpi);
+                    }
+                });
             }
         }
         WM_LBUTTONDBLCLK => {
@@ -316,6 +350,40 @@ fn on_tray_mouse(hwnd: HWND, mouse_message: u32) {
         WM_RBUTTONUP => show_menu(hwnd),
         _ => {}
     }
+}
+
+fn create_overlays() -> Option<Overlays> {
+    Overlays::create(overlay_window_proc, taskbar_event)
+}
+
+/// The messages of the meters on the second taskbars. A click does what a click on the tray icon does.
+extern "system" fn overlay_window_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    match message {
+        WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_RBUTTONUP => {
+            on_meter_mouse(message, |app| app.overlays.as_ref()?.anchor(hwnd));
+        }
+        // A close request, for example from taskkill, closes the app, not only the overlay.
+        WM_CLOSE => unsafe {
+            PostMessageW(MAIN_WINDOW.get(), WM_CLOSE, 0, 0);
+        },
+        _ => return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
+    }
+    0
+}
+
+/// The hook events of the second taskbars: a taskbar moved, or an Explorer window came to the
+/// foreground, which can raise a taskbar above its overlay.
+extern "system" fn taskbar_event(_hook: HWINEVENTHOOK, event: u32, hwnd: HWND, object: i32, child: i32, _: u32, _: u32) {
+    with_app(|app| {
+        let Some(overlays) = &mut app.overlays else {
+            return;
+        };
+        if event == EVENT_SYSTEM_FOREGROUND {
+            overlays.keep_above_taskbars();
+        } else if object == OBJID_WINDOW && child == CHILDID_SELF {
+            overlays.follow(hwnd);
+        }
+    });
 }
 
 /// The messages of the history popup. It closes when it loses the focus or on Escape.
@@ -357,6 +425,9 @@ fn run_command(hwnd: HWND, command: usize) {
     match command {
         CMD_OPEN_TASK_MANAGER => open_task_manager(),
         CMD_START_WITH_WINDOWS => toggle_autostart(),
+        CMD_SHOW_ON_ALL_SCREENS => {
+            with_app(App::toggle_overlays);
+        }
         CMD_ABOUT => show_about(hwnd),
         CMD_EXIT => unsafe {
             DestroyWindow(hwnd);
@@ -388,7 +459,7 @@ fn toggle_autostart() {
 /// Shows the menu at the cursor. The chosen item arrives later as `WM_COMMAND`.
 fn show_menu(hwnd: HWND) {
     let starts_with_windows = Autostart::for_this_exe().is_some_and(|autostart| autostart.is_enabled());
-    let Some(smoothing_seconds) = with_app(|app| app.smoothing_seconds) else {
+    let Some((smoothing_seconds, on_all_screens)) = with_app(|app| (app.smoothing_seconds, app.overlays.is_some())) else {
         return;
     };
     let Some(smoothing_menu) = smoothing_menu(smoothing_seconds) else {
@@ -399,10 +470,11 @@ fn show_menu(hwnd: HWND) {
         unsafe { DestroyMenu(smoothing_menu) };
         return;
     }
-    let autostart_flags = if starts_with_windows { MF_STRING | MF_CHECKED } else { MF_STRING };
+    let checked_if = |on: bool| if on { MF_STRING | MF_CHECKED } else { MF_STRING };
     append_item(menu, MF_STRING, CMD_OPEN_TASK_MANAGER, "Open Task Manager");
     append_item(menu, MF_POPUP, smoothing_menu as usize, "Smoothing");
-    append_item(menu, autostart_flags, CMD_START_WITH_WINDOWS, "Start with Windows");
+    append_item(menu, checked_if(on_all_screens), CMD_SHOW_ON_ALL_SCREENS, "Show on all screens");
+    append_item(menu, checked_if(starts_with_windows), CMD_START_WITH_WINDOWS, "Start with Windows");
     append_item(menu, MF_SEPARATOR, 0, "");
     append_item(menu, MF_STRING, CMD_ABOUT, "About PerfTray");
     append_item(menu, MF_STRING, CMD_EXIT, "Exit");

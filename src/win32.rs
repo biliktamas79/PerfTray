@@ -19,6 +19,8 @@ pub type WNDPROC = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESU
 pub type HDC = *mut c_void;
 pub type HGDIOBJ = *mut c_void;
 pub type HMONITOR = *mut c_void;
+pub type HWINEVENTHOOK = *mut c_void;
+pub type WINEVENTPROC = unsafe extern "system" fn(HWINEVENTHOOK, u32, HWND, i32, i32, u32, u32);
 
 pub const HWND_TOPMOST: HWND = -1isize as HWND;
 
@@ -28,6 +30,7 @@ pub const HKEY_CURRENT_USER: HKEY = (0x8000_0001_u32 as i32) as isize as HKEY;
 pub const ERROR_SUCCESS: i32 = 0;
 pub const ERROR_FILE_NOT_FOUND: i32 = 2;
 pub const ERROR_ALREADY_EXISTS: u32 = 183;
+pub const ERROR_CLASS_ALREADY_EXISTS: u32 = 1410;
 
 pub const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: isize = -4;
 pub const SM_CXSMICON: i32 = 49;
@@ -67,11 +70,38 @@ pub const WS_OVERLAPPED: u32 = 0;
 pub const WS_POPUP: u32 = 0x8000_0000;
 pub const WS_EX_TOPMOST: u32 = 0x0000_0008;
 pub const WS_EX_TOOLWINDOW: u32 = 0x0000_0080;
+pub const WS_EX_LAYERED: u32 = 0x0008_0000;
+pub const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
+pub const CS_DBLCLKS: u32 = 0x0008;
 pub const CS_DROPSHADOW: u32 = 0x0002_0000;
+pub const GWL_EXSTYLE: i32 = -20;
+pub const GW_HWNDPREV: u32 = 3;
 pub const SW_HIDE: i32 = 0;
 pub const SW_SHOWNORMAL: i32 = 1;
+pub const SWP_NOSIZE: u32 = 0x0001;
+pub const SWP_NOMOVE: u32 = 0x0002;
+pub const SWP_NOACTIVATE: u32 = 0x0010;
 pub const SWP_SHOWWINDOW: u32 = 0x0040;
 pub const MONITOR_DEFAULTTONEAREST: u32 = 2;
+pub const ULW_ALPHA: u32 = 0x0000_0002;
+pub const AC_SRC_OVER: u8 = 0x00;
+pub const AC_SRC_ALPHA: u8 = 0x01;
+
+pub const WM_USER: u32 = 0x0400;
+pub const TTS_ALWAYSTIP: u32 = 0x01;
+pub const TTS_NOPREFIX: u32 = 0x02;
+pub const TTF_IDISHWND: u32 = 0x0001;
+pub const TTF_SUBCLASS: u32 = 0x0010;
+pub const TTM_SETMAXTIPWIDTH: u32 = WM_USER + 24;
+pub const TTM_ADDTOOLW: u32 = WM_USER + 50;
+pub const TTM_UPDATETIPTEXTW: u32 = WM_USER + 57;
+
+pub const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
+pub const EVENT_OBJECT_LOCATIONCHANGE: u32 = 0x800B;
+pub const WINEVENT_OUTOFCONTEXT: u32 = 0x0000;
+pub const WINEVENT_SKIPOWNPROCESS: u32 = 0x0002;
+pub const OBJID_WINDOW: i32 = 0;
+pub const CHILDID_SELF: i32 = 0;
 
 pub const SRCCOPY: u32 = 0x00CC_0020;
 pub const BK_TRANSPARENT: i32 = 1;
@@ -171,6 +201,35 @@ pub struct POWERBROADCAST_SETTING {
 pub struct POINT {
     pub x: i32,
     pub y: i32,
+}
+
+/// The Common Controls 6 layout, with `reserved`.
+#[repr(C)]
+#[allow(dead_code, reason = "every field is part of the C layout")]
+pub struct TOOLINFOW {
+    pub size: u32,
+    pub flags: u32,
+    pub hwnd: HWND,
+    pub id: usize,
+    pub rect: RECT,
+    pub instance: HINSTANCE,
+    pub text: *mut u16,
+    pub lparam: LPARAM,
+    pub reserved: *mut c_void,
+}
+
+#[repr(C)]
+pub struct SIZE {
+    pub cx: i32,
+    pub cy: i32,
+}
+
+#[repr(C)]
+pub struct BLENDFUNCTION {
+    pub blend_op: u8,
+    pub blend_flags: u8,
+    pub source_constant_alpha: u8,
+    pub alpha_format: u8,
 }
 
 #[repr(C)]
@@ -295,6 +354,9 @@ const _: () = {
     assert!(size_of::<PAINTSTRUCT>() == 72);
     assert!(size_of::<MONITORINFO>() == 40);
     assert!(size_of::<NOTIFYICONIDENTIFIER>() == 40);
+    assert!(size_of::<SIZE>() == 8);
+    assert!(size_of::<BLENDFUNCTION>() == 4);
+    assert!(size_of::<TOOLINFOW>() == 72);
 };
 
 #[link(name = "kernel32")]
@@ -343,6 +405,7 @@ unsafe extern "system" {
     pub fn TranslateMessage(message: *const MSG) -> BOOL;
     pub fn DispatchMessageW(message: *const MSG) -> LRESULT;
     pub fn PostMessageW(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> BOOL;
+    pub fn SendMessageW(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT;
     pub fn PostQuitMessage(exit_code: i32);
     pub fn RegisterWindowMessageW(name: *const u16) -> u32;
     pub fn SetCoalescableTimer(
@@ -384,7 +447,35 @@ unsafe extern "system" {
     pub fn FrameRect(hdc: HDC, rect: *const RECT, brush: HGDIOBJ) -> i32;
     pub fn DrawTextW(hdc: HDC, text: *const u16, count: i32, rect: *mut RECT, format: u32) -> i32;
     pub fn MonitorFromRect(rect: *const RECT, flags: u32) -> HMONITOR;
+    pub fn MonitorFromWindow(hwnd: HWND, flags: u32) -> HMONITOR;
     pub fn GetMonitorInfoW(monitor: HMONITOR, info: *mut MONITORINFO) -> BOOL;
+    pub fn FindWindowExW(parent: HWND, child_after: HWND, class_name: *const u16, window_name: *const u16) -> HWND;
+    pub fn GetWindowRect(hwnd: HWND, rect: *mut RECT) -> BOOL;
+    pub fn GetWindowLongPtrW(hwnd: HWND, index: i32) -> isize;
+    pub fn GetWindow(hwnd: HWND, command: u32) -> HWND;
+    pub fn GetWindowThreadProcessId(hwnd: HWND, process_id: *mut u32) -> u32;
+    pub fn SetWinEventHook(
+        event_min: u32,
+        event_max: u32,
+        module: HINSTANCE,
+        callback: WINEVENTPROC,
+        process_id: u32,
+        thread_id: u32,
+        flags: u32,
+    ) -> HWINEVENTHOOK;
+    pub fn UnhookWinEvent(hook: HWINEVENTHOOK) -> BOOL;
+    #[allow(clippy::too_many_arguments)]
+    pub fn UpdateLayeredWindow(
+        hwnd: HWND,
+        screen_dc: HDC,
+        position: *const POINT,
+        size: *const SIZE,
+        source_dc: HDC,
+        source_position: *const POINT,
+        color_key: u32,
+        blend: *const BLENDFUNCTION,
+        flags: u32,
+    ) -> BOOL;
 }
 
 #[link(name = "gdi32")]

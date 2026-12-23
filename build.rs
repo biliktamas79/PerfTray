@@ -1,7 +1,8 @@
 //! Embeds the Windows resources of perftray.exe. The app icon shows in Task Manager and Explorer.
 //! The version (description, version, author, copyright) shows under Properties > Details, and
-//! Windows uses the description as the app name. The GNU toolchain has no resource compiler, so
-//! this script writes the COFF resource object itself.
+//! Windows uses the description as the app name. The manifest asks for Common Controls 6, which
+//! draws the tooltip of the overlays in the Windows 11 style. The GNU toolchain has no resource
+//! compiler, so this script writes the COFF resource object itself.
 
 #[path = "src/meter_pixels.rs"]
 mod meter_pixels;
@@ -17,7 +18,20 @@ const CODE_PAGE_UNICODE: u16 = 0x04B0;
 const RT_ICON: u32 = 3;
 const RT_GROUP_ICON: u32 = 14;
 const RT_VERSION: u32 = 16;
+const RT_MANIFEST: u32 = 24;
+/// The id that Windows reads the manifest of an exe from.
+const PROCESS_MANIFEST_ID: u32 = 1;
 const ICON_SIZES: [i32; 5] = [16, 24, 32, 48, 64];
+const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0"
+        processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
+</assembly>
+"#;
 
 struct Resource {
     kind: u32,
@@ -34,6 +48,7 @@ fn main() {
     }
     let mut resources = icon_resources();
     resources.push(Resource { kind: RT_VERSION, id: 1, data: version_info() });
+    resources.push(Resource { kind: RT_MANIFEST, id: PROCESS_MANIFEST_ID, data: MANIFEST.as_bytes().to_vec() });
     let object = resource_object(&resources);
     let path = PathBuf::from(env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("resources.o");
     fs::write(&path, object).expect("write the resource object");

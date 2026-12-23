@@ -8,6 +8,7 @@ mod autostart;
 mod history_popup;
 mod meter_icon;
 mod meter_pixels;
+mod overlay;
 mod power;
 mod registry;
 mod settings;

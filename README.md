@@ -19,8 +19,9 @@ value of the Details tab: 100 − "System Idle Process".
 - **Tray icon:** a sunken well, like Task Manager's tray icon, filled from the bottom. Orange is system (kernel-mode) time. Blue is user-mode time above it.
 - **Tooltip:** `CPU 25% (system 6%, user 19%)` on line 1 and `Memory 87%` on line 2.
 - **History (left click):** a popup above the icon with a stacked chart of the last 60 seconds, one value a second. A click elsewhere, Escape, or a second click on the icon closes it.
-- **Menu (right click):** Open Task Manager, Smoothing (2, 3 or 5 seconds), Start with Windows, About PerfTray, Exit.
+- **Menu (right click):** Open Task Manager, Smoothing (2, 3 or 5 seconds), Show on all screens, Start with Windows, About PerfTray, Exit.
 - **Double click:** opens Task Manager.
+- **Other screens (optional):** see [Show the meter on all screens](#show-the-meter-on-all-screens).
 
 ## Install and run
 
@@ -34,6 +35,8 @@ PerfTray stores its settings under `HKCU`:
 | Setting | Location |
 |---|---|
 | Smoothing window | `HKCU\Software\PerfTray`, value `SmoothingSeconds` (2, 3 or 5) |
+| Show on all screens | `HKCU\Software\PerfTray`, value `ShowOnAllScreens` (1 = on, off by default) |
+| Meter place on the other screens | `HKCU\Software\PerfTray`, value `OverlayOffset` (see [Move the meter](#move-the-meter)) |
 | Start with Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `PerfTray` |
 
 ### Keep the icon on the taskbar
@@ -45,6 +48,45 @@ Windows 11 puts a new tray icon in the overflow area.
 3. Set the PerfTray entry to **On**. Windows can show the entry with the path of the exe or with an old tooltip.
 
 You can also drag the icon from the overflow flyout to the taskbar.
+
+### Show the meter on all screens
+
+Windows 11 shows notification area icons on the main taskbar only. The taskbars of the other
+screens have no notification area. To see the meter on those screens too, right-click the icon and
+click **Show on all screens**.
+
+- The main screen keeps the notification area icon.
+- On each other taskbar, PerfTray puts a small window with the same meter, by default at the left end.
+- It works like the tray icon. The mouse over it shows the same tooltip. A click opens the history popup above it, a double click opens Task Manager, and a right click opens the menu.
+- When a taskbar slides away with auto-hide, the meter moves with it. The meter hides when it gets to the edge of the screen, and it comes back with the taskbar.
+- The meter hides while a full-screen window covers its taskbar.
+- PerfTray looks for new and removed taskbars once a second, for example after you connect a screen or Explorer restarts.
+
+#### Move the meter
+
+The `OverlayOffset` value sets where the meter is on the other taskbars, in pixels at 100% scaling.
+PerfTray scales it for each screen. Zero or more counts from the left end of the taskbar, and a
+negative value counts from the right end. The default is 12. PerfTray reads the value once a
+second, so a change shows at once.
+
+To put the meter just left of the date and time:
+
+```powershell
+Set-ItemProperty HKCU:\Software\PerfTray OverlayOffset -90 -Type DWord
+```
+
+The right value depends on the width of your clock. Try a value, look at the taskbar, and change
+it. Regedit shows a negative value as a large number, for example 4294967206 for -90. To put the
+meter back at the left end:
+
+```powershell
+Remove-ItemProperty HKCU:\Software\PerfTray -Name OverlayOffset
+```
+
+When **Taskbar icon alignment** is **Left**, the Start button is at the left end. Then a meter at the
+left end would cover it, so the meters do not show. A negative offset puts them at the right end,
+and then they show. PerfTray reads the alignment once a second, because Windows sends no
+notification when it changes.
 
 ## How it measures
 
@@ -97,6 +139,7 @@ disk values still changed. If the CPU graph is a flat line, compare with `typepe
 - The timer is coalescable (1000 ms ± 100 ms), so Windows can group the wake-up with other timers.
 - The process asks for EcoQoS, so Windows runs it on efficient cores at a low clock.
 - The app calls Explorer only when the icon or the tooltip changes.
+- With "Show on all screens", PerfTray hooks the moves of the other taskbars and the foreground changes of Explorer. The hooks send no events while the taskbars stand still. The meters and their tooltip cost about 80 KB of memory. PerfTray loads Common Controls only while the setting is on. The GDI and USER object counts stay the same when the setting goes on and off.
 
 ## Build and test
 
@@ -114,8 +157,10 @@ cargo test
 cargo build --release
 ```
 
-The result is one file, `target\release\perftray.exe`, of about 350 KB. It needs no runtime, only
-Windows DLLs. `build.rs` embeds the app icon and the version, author and description in the exe.
+The result is one file, `target\release\perftray.exe`, of about 360 KB. It needs no runtime, only
+Windows DLLs. `build.rs` embeds the app icon, the version, author and description, and a manifest
+in the exe. The manifest asks for Common Controls 6, which draws the tooltip of the meters on the
+other screens, and the About box, in the Windows 11 style.
 The GNU toolchain has no resource compiler, so `build.rs` writes the resource object itself.
 
 ## Releases
@@ -141,14 +186,19 @@ gh attestation verify .\perftray.exe --repo biliktamas79/PerfTray
 | `src/meter_icon.rs` | Turns the meter pixels into a tray icon handle |
 | `src/history_popup.rs` | The history popup and its chart |
 | `src/tray.rs` | The notification area icon |
+| `src/overlay.rs` | The meters on the other taskbars, and the hooks that make them follow their taskbars |
+| `src/overlay_layout.rs` | Where a meter goes on a taskbar. No Windows calls. |
 | `src/power.rs` | EcoQoS and the display on and off notifications |
 | `src/system.rs`, `src/registry.rs`, `src/settings.rs`, `src/autostart.rs` | Windows readers and the stored settings |
 | `src/win32.rs` | The hand-written Win32 declarations |
 | `build.rs` | The exe icon and version resource |
 | `tests/cpu_usage.rs` | The tests of the CPU math |
+| `tests/overlay_layout.rs` | The tests of the place of a meter on a taskbar |
 
 ## Limits
 
 - Tested on Windows 11 build 26300 only.
 - The dark-taskbar look is not checked on a real dark taskbar.
 - GPU load and per-core bars are not included.
+- With left-aligned taskbar icons, the meters on the other screens show only with a negative `OverlayOffset`.
+- The meters on the other screens are not checked with a taskbar at the top, left or right of the screen.

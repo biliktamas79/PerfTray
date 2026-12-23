@@ -78,10 +78,20 @@ impl MeterCanvas {
         self.size
     }
 
-    /// Draws the frame and returns a new icon. The caller owns the icon and destroys it with `DestroyIcon`.
-    pub fn draw(&mut self, frame: Frame) -> Option<HICON> {
+    /// The 32-bit color bitmap that `paint` fills.
+    pub fn bitmap(&self) -> HBITMAP {
+        self.color
+    }
+
+    /// Paints the frame into the color bitmap.
+    pub fn paint(&mut self, frame: Frame) {
         let (size, kernel_rows, user_rows, light) = (self.size, frame.kernel_rows, frame.user_rows, frame.light_taskbar);
         paint_meter(self.pixels_mut(), size, kernel_rows, user_rows, light);
+    }
+
+    /// Draws the frame and returns a new icon. The caller owns the icon and destroys it with `DestroyIcon`.
+    pub fn draw(&mut self, frame: Frame) -> Option<HICON> {
+        self.paint(frame);
         let info = ICONINFO {
             is_icon: 1,
             x_hotspot: 0,
