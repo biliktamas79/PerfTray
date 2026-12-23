@@ -31,7 +31,6 @@ impl Frame {
             light_taskbar,
         }
     }
-
 }
 
 /// A 32-bit top-down bitmap and a mask of one size, reused for every frame of that size.
