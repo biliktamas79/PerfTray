@@ -4,6 +4,9 @@ use perftray::overlay_layout::{Bounds, overlay_bounds};
 /// Its clock starts at x = 2972.
 const MONITOR: Bounds = Bounds { left: 203, top: 1440, right: 3147, bottom: 3280 };
 const TASKBAR: Bounds = Bounds { left: 203, top: 3172, right: 3147, bottom: 3280 };
+const TOP_TASKBAR: Bounds = Bounds { left: 203, top: 1440, right: 3147, bottom: 1548 };
+const LEFT_TASKBAR: Bounds = Bounds { left: 203, top: 1440, right: 311, bottom: 3280 };
+const RIGHT_TASKBAR: Bounds = Bounds { left: 3039, top: 1440, right: 3147, bottom: 3280 };
 const SIZE: i32 = 36;
 /// The default offset of 12 pixels at 96 DPI, at 225%.
 const LEFT_END: i32 = 27;
@@ -40,4 +43,22 @@ fn follows_the_taskbar_while_it_slides() {
 #[test]
 fn hides_when_the_taskbar_slides_off_the_monitor() {
     assert_eq!(overlay_bounds(moved_down(TASKBAR, 106), MONITOR, SIZE, LEFT_END), None);
+}
+
+#[test]
+fn a_top_taskbar_has_the_meter_in_the_middle_of_the_bar() {
+    let expected = Bounds { left: 230, top: 1476, right: 266, bottom: 1512 };
+    assert_eq!(overlay_bounds(TOP_TASKBAR, MONITOR, SIZE, LEFT_END), Some(expected));
+}
+
+#[test]
+fn a_side_taskbar_has_the_meter_at_the_top_end_in_the_middle_of_the_bar() {
+    let expected = Bounds { left: 239, top: 1467, right: 275, bottom: 1503 };
+    assert_eq!(overlay_bounds(LEFT_TASKBAR, MONITOR, SIZE, LEFT_END), Some(expected));
+}
+
+#[test]
+fn a_negative_offset_counts_from_the_bottom_end_of_a_side_taskbar() {
+    let expected = Bounds { left: 3075, top: 3042, right: 3111, bottom: 3078 };
+    assert_eq!(overlay_bounds(RIGHT_TASKBAR, MONITOR, SIZE, -202), Some(expected));
 }

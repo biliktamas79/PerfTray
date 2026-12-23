@@ -34,7 +34,8 @@ pub fn save_shows_on_all_screens(on: bool) -> bool {
 }
 
 /// The space between the meter and an end of a second taskbar, in pixels at 96 DPI: 0 or more
-/// from the left end, negative from the right end. The user sets it in the registry only. The
+/// from the left end, negative from the right end. On a vertical taskbar, 0 or more is from the
+/// top end and negative from the bottom end. The user sets it in the registry only. The
 /// DWORD holds the value as a signed 32-bit number, as `Set-ItemProperty -Type DWord` writes it.
 pub fn overlay_offset() -> i32 {
     registry::read_dword(HKEY_CURRENT_USER, SETTINGS_KEY, OVERLAY_OFFSET_VALUE).map_or(DEFAULT_OVERLAY_OFFSET, |value| value as i32)

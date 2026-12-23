@@ -56,8 +56,8 @@ screens have no notification area. To see the meter on those screens too, right-
 click **Show on all screens**.
 
 - The main screen keeps the notification area icon.
-- On each other taskbar, PerfTray puts a small window with the same meter, by default at the left end.
-- It works like the tray icon. The mouse over it shows the same tooltip. A click opens the history popup above it, a double click opens Task Manager, and a right click opens the menu.
+- On each other taskbar, PerfTray puts a small window with the same meter, by default at the left end. On a taskbar at the left or right of the screen, the default is the top end.
+- It works like the tray icon. The mouse over it shows the same tooltip. A click opens the history popup next to it, a double click opens Task Manager, and a right click opens the menu.
 - When a taskbar slides away with auto-hide, the meter moves with it. The meter hides when it gets to the edge of the screen, and it comes back with the taskbar.
 - The meter hides while a full-screen window covers its taskbar.
 - PerfTray looks for new and removed taskbars once a second, for example after you connect a screen or Explorer restarts.
@@ -66,8 +66,9 @@ click **Show on all screens**.
 
 The `OverlayOffset` value sets where the meter is on the other taskbars, in pixels at 100% scaling.
 PerfTray scales it for each screen. Zero or more counts from the left end of the taskbar, and a
-negative value counts from the right end. The default is 12. PerfTray reads the value once a
-second, so a change shows at once.
+negative value counts from the right end. On a taskbar at the left or right of the screen, zero or
+more counts from the top end, and a negative value counts from the bottom end. The default is 12.
+PerfTray reads the value once a second, so a change shows at once.
 
 To put the meter just left of the date and time:
 
@@ -75,8 +76,8 @@ To put the meter just left of the date and time:
 Set-ItemProperty HKCU:\Software\PerfTray OverlayOffset -90 -Type DWord
 ```
 
-The right value depends on the width of your clock. Try a value, look at the taskbar, and change
-it. Regedit shows a negative value as a large number, for example 4294967206 for -90. To put the
+The best value depends on the size of your clock. On a taskbar at the left or right, the same -90
+puts the meter a little above the clock. Try a value, look at the taskbar, and change it. Regedit shows a negative value as a large number, for example 4294967206 for -90. To put the
 meter back at the left end:
 
 ```powershell
@@ -208,4 +209,4 @@ gh attestation verify .\perftray.exe --repo biliktamas79/PerfTray
 - The dark-taskbar look is not checked on a real dark taskbar.
 - GPU load and per-core bars are not included.
 - With left-aligned taskbar icons, the meters on the other screens show only with a negative `OverlayOffset`.
-- The meters on the other screens are not checked with a taskbar at the top, left or right of the screen.
+- Left-aligned taskbar icons are not checked with a taskbar at the left or right of the screen.
