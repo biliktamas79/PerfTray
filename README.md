@@ -4,7 +4,7 @@ A small Windows 11 tray meter for **time-based** CPU usage: the share of time in
 processors were not idle. It is written in Rust, with no crates and no admin rights, and it uses
 about 3 MB of private memory.
 
-Version 1.1.0 · Author: Tamás Bilik · License: [Apache 2.0](LICENSE)
+Version 1.1.0 · Author: Tamás Bilik · License: [Apache 2.0](LICENSE) · [Release notes](CHANGELOG.md)
 
 ![The PerfTray history popup](docs/history-popup.png)
 
@@ -165,8 +165,14 @@ The GNU toolchain has no resource compiler, so `build.rs` writes the resource ob
 
 ## Releases
 
-To release, push a tag such as `v1.1.0`. The **Release** workflow in `.github/workflows/release.yml`
-tests and builds the exe on GitHub, attests its build provenance, and attaches it to the release.
+To release:
+
+1. Set the new version in `Cargo.toml` and in the version line at the top of this README.
+2. Add a section for the version at the top of [CHANGELOG.md](CHANGELOG.md).
+3. Push a tag such as `v1.2.0`.
+
+The **Release** workflow in `.github/workflows/release.yml` tests and builds the exe on GitHub,
+attests its build provenance, and attaches it to the release.
 
 The exe is not code-signed, so Windows SmartScreen can show a warning at the first start. To prove
 that a downloaded exe was built by this repo's workflow, use the GitHub CLI:
@@ -194,6 +200,7 @@ gh attestation verify .\perftray.exe --repo biliktamas79/PerfTray
 | `build.rs` | The exe icon and version resource |
 | `tests/cpu_usage.rs` | The tests of the CPU math |
 | `tests/overlay_layout.rs` | The tests of the place of a meter on a taskbar |
+| `CHANGELOG.md` | The release notes of each version |
 
 ## Limits
 
